@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KDP Listing Helper: categories, keywords and description in one screen</title>
+<meta name="description" content="Free, no sign-up. Enter your book title and pitch to get category ideas, seven non-repeating keyword slots and KDP-safe HTML for your description.">
+<style>
+  :root { --ink:#1d2433; --mute:#5b6577; --line:#dfe3ea; --bg:#f6f7f9; --card:#fff; --acc:#1f5eff; --accbg:#eaf0ff; --warn:#8a5a00; --warnbg:#fff6e0; --ok:#12744a; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--bg); }
+  header { padding:22px 32px 6px; max-width:1360px; margin:0 auto; }
+  h1 { margin:0; font-size:24px; }
+  header p { margin:4px 0 0; color:var(--mute); }
+  main { max-width:1360px; margin:0 auto; padding:14px 32px 40px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px 20px; }
+  .inputs { display:grid; grid-template-columns: 1.3fr 1.7fr 1fr; gap:18px; align-items:start; }
+  label { display:block; font-weight:600; font-size:13px; margin:0 0 4px; }
+  .hint { font-weight:400; color:var(--mute); }
+  input[type=text], textarea, select { width:100%; font:inherit; padding:8px 10px; border:1px solid #c7cdd8; border-radius:6px; background:#fff; color:var(--ink); }
+  textarea { resize:vertical; min-height:96px; }
+  input:focus, textarea:focus, select:focus { outline:2px solid var(--acc); outline-offset:1px; }
+  .col > * + * { margin-top:12px; }
+  .row2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .actions { display:flex; gap:10px; align-items:center; margin-top:14px; flex-wrap:wrap; }
+  button { font:inherit; cursor:pointer; border-radius:6px; border:1px solid #c7cdd8; background:#fff; padding:7px 14px; color:var(--ink); }
+  button.primary { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; }
+  button.small { padding:3px 10px; font-size:13px; }
+  .chk { font-weight:400; display:flex; gap:6px; align-items:center; font-size:13px; color:var(--mute); margin:0; }
+  .results { display:grid; grid-template-columns:repeat(3, 1fr); gap:18px; margin-top:18px; align-items:start; }
+  .results h2 { font-size:16px; margin:0 0 2px; }
+  .sub { color:var(--mute); font-size:13px; margin:0 0 12px; }
+  .cat { padding:10px 12px; border:1px solid var(--line); border-radius:8px; margin-bottom:10px; background:#fbfcfe; }
+  .cat .path { font-weight:600; }
+  .cat .why { font-size:12.5px; color:var(--mute); margin-top:2px; }
+  .slot { display:flex; gap:8px; align-items:center; margin-bottom:8px; }
+  .slot .n { width:18px; color:var(--mute); font-size:13px; text-align:right; }
+  .slot .box { flex:1; border:1px solid var(--line); border-radius:6px; padding:6px 9px; min-height:34px; background:#fbfcfe; }
+  .slot .box.empty { color:#9aa3b2; font-style:italic; }
+  .slot .bar { height:3px; background:#e8ebf1; border-radius:2px; margin-top:4px; }
+  .slot .bar i { display:block; height:3px; background:var(--ok); border-radius:2px; }
+  .slot .cnt { width:64px; text-align:right; font-size:12.5px; color:var(--mute); font-variant-numeric:tabular-nums; }
+  .notice { background:var(--warnbg); color:var(--warn); border:1px solid #f0d9a0; border-radius:8px; padding:9px 12px; font-size:13.5px; margin-top:10px; }
+  .empty-state { background:#f3f5f9; border:1px dashed #b9c1cf; border-radius:8px; padding:14px; color:var(--mute); }
+  .disclaimer { font-size:12.5px; color:var(--mute); margin-top:10px; }
+  pre { background:#0f1623; color:#dbe4f5; padding:12px; border-radius:8px; white-space:pre-wrap; word-break:break-word; font:12.5px/1.5 ui-monospace,Menlo,Consolas,monospace; margin:0 0 10px; max-height:200px; overflow:auto; }
+  .preview { border:1px solid var(--line); border-radius:8px; padding:12px 16px; background:#fff; max-height:260px; overflow:auto; font-family:Georgia,serif; }
+  .preview p { margin:0 0 .8em; } .preview h4 { font-size:1.1em; margin:0 0 .6em; } .preview ul { margin:0 0 .8em; padding-left:1.3em; }
+  .meta { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; font-size:13px; color:var(--mute); }
+  .over { color:#b00020; font-weight:600; }
+  footer { max-width:1360px; margin:0 auto; padding:0 32px 30px; color:var(--mute); font-size:12.5px; }
+  @media (max-width: 980px) { .inputs, .results { grid-template-columns:1fr; } header, main, footer { padding-left:16px; padding-right:16px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>KDP Listing Helper</h1>
+  <p>Type your book details. Get category ideas, seven keyword slots and a clean description. No sign-up, no credits, no watermark.</p>
+</header>
+<main>
+  <section class="card">
+    <div class="inputs">
+      <div class="col">
+        <div><label for="title">Book title (with subtitle if you have one)</label>
+          <input id="title" type="text" placeholder="e.g. Sea Animals Coloring Book for Adults: Stress Relief Ocean Designs" autocomplete="off"></div>
+        <div class="row2">
+          <div><label for="type">Book type</label><select id="type"></select></div>
+          <div><label for="aud">Audience</label><select id="aud"></select></div>
+        </div>
+      </div>
+      <div class="col">
+        <div><label for="pitch">Short description or pitch <span class="hint">(your own words; blank line = new paragraph, lines starting with "-" = bullets, **bold**)</span></label>
+          <textarea id="pitch" placeholder="Dive into 50 hand-drawn ocean scenes.&#10;&#10;Inside you will find:&#10;- Whales and dolphins&#10;- Turtles and coral"></textarea></div>
+      </div>
+      <div class="col">
+        <div><label for="niche">Niche phrases <span class="hint">(optional, comma separated)</span></label>
+          <input id="niche" type="text" placeholder="e.g. ocean life, mermaids, turtles" autocomplete="off"></div>
+        <label class="chk"><input id="skip" type="checkbox"> Keep words from my title out of the keywords</label>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="primary" id="go">Generate</button>
+      <button id="example">Fill an example</button>
+      <button id="clear">Clear</button>
+      <span class="hint" id="status"></span>
+    </div>
+  </section>
+
+  <section class="results" id="results" aria-live="polite"></section>
+</main>
+<footer>
+  Everything here is computed in your browser from what you type and fixed rules. Nothing is sent anywhere and no Amazon data is used. Category ideas are suggestions only: KDP changes its category list, so always confirm in the KDP category picker. Check the keyword and description limits in the KDP editor before you publish. Not affiliated with Amazon.
+</footer>
+<script src="engine.js"></script>
+<script>
+(function () {
+  var E = window.KDPEngine, $ = function (id) { return document.getElementById(id); };
+  Object.keys(E.TYPES).forEach(function (k) { var o = document.createElement('option'); o.value = k; o.textContent = E.TYPES[k]; $('type').appendChild(o); });
+  Object.keys(E.AUDIENCES).forEach(function (k) { var o = document.createElement('option'); o.value = k; o.textContent = E.AUDIENCES[k]; $('aud').appendChild(o); });
+
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function copy(text, btn) {
+    var done = function () { var t = btn.textContent; btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = t; }, 1200); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, done); else done();
+  }
+  function card(title, sub) { var c = el('div', 'card'); c.appendChild(el('h2', null, title)); c.appendChild(el('p', 'sub', sub)); return c; }
+
+  function render(r) {
+    var out = $('results'); out.innerHTML = '';
+    if (r.tooThin) {
+      var c = el('div', 'card'); c.style.gridColumn = '1 / -1';
+      c.appendChild(el('h2', null, 'Not enough to work with yet'));
+      var d = el('div', 'empty-state', 'There is too little text to suggest anything sensible, so nothing was generated. Add a longer title (at least two meaningful words), a few niche phrases, or a short pitch, then press Generate.');
+      c.appendChild(d); out.appendChild(c); return;
+    }
+    // categories
+    var cc = card('Category ideas', 'Suggestions to check in the KDP category picker. Not Amazon data.');
+    if (!r.categories.length) {
+      cc.appendChild(el('div', 'empty-state', 'No category matched your wording. Try the audience and niche fields, or name the genre or subject plainly in the title or pitch (for example "cozy mystery" or "keto air fryer recipes"). Nothing is guessed.'));
+    } else {
+      r.categories.forEach(function (x) { var d = el('div', 'cat'); d.appendChild(el('div', 'path', x.path)); d.appendChild(el('div', 'why', 'Why: ' + x.why)); cc.appendChild(d); });
+      if (r.categories.length < 3) cc.appendChild(el('div', 'disclaimer', 'Only ' + r.categories.length + ' of 3 matched. More niche detail may unlock others. Search the KDP picker yourself for the rest.'));
+    }
+    cc.appendChild(el('div', 'disclaimer', 'Verify each path exists and fits your book before you pick it.'));
+    out.appendChild(cc);
+
+    // keywords
+    var kc = card('Seven keyword slots', 'Each slot up to ' + E.KEYWORD_BYTE_LIMIT + ' bytes. No word is repeated across slots.');
+    var filled = 0, lines = [];
+    r.keywords.forEach(function (s, i) {
+      var row = el('div', 'slot'); row.appendChild(el('div', 'n', String(i + 1)));
+      var box = el('div', 'box' + (s.text ? '' : ' empty'));
+      box.appendChild(document.createTextNode(s.text || 'Left empty (not enough input)'));
+      var bar = el('div', 'bar'), fill = el('i'); fill.style.width = Math.min(100, s.bytes / E.KEYWORD_BYTE_LIMIT * 100) + '%'; bar.appendChild(fill); box.appendChild(bar);
+      row.appendChild(box); row.appendChild(el('div', 'cnt', s.bytes + '/' + E.KEYWORD_BYTE_LIMIT));
+      kc.appendChild(row); if (s.text) { filled++; lines.push(s.text); }
+    });
+    var b = el('button', 'small', 'Copy all (one per line)'); b.onclick = function () { copy(lines.join('\n'), b); }; kc.appendChild(b);
+    if (filled < E.KEYWORD_SLOTS) kc.appendChild(el('div', 'disclaimer', filled + ' of 7 slots filled. Empty slots mean your input ran out of distinct words. Add niche phrases (comma separated) to fill them.'));
+    kc.appendChild(el('div', 'disclaimer', 'Slots are built from your words plus generic wording for the book type. They are not search-volume data. Do not add other authors, "bestseller", "free" or similar. Confirm the limit in the KDP editor.'));
+    r.notes.forEach(function (n) { kc.appendChild(el('div', 'notice', n)); });
+    out.appendChild(kc);
+
+    // description
+    var dc = card('Description HTML', 'Uses only tags KDP lists as supported (p, br, b, i, u, em, h4-h6, ul, ol, li).');
+    if (!r.description) {
+      dc.appendChild(el('div', 'empty-state', 'Add a short pitch in your own words and it will be formatted here. This tool does not write marketing copy for you.'));
+    } else {
+      var D = r.description;
+      var m = el('div', 'meta'); var cnt = el('span', D.over ? 'over' : '', D.chars.toLocaleString() + ' / ' + E.DESC_CHAR_LIMIT.toLocaleString() + ' characters (tags count)'); m.appendChild(cnt);
+      var cb = el('button', 'small', 'Copy HTML'); cb.onclick = function () { copy(D.html, cb); }; m.appendChild(cb); dc.appendChild(m);
+      dc.appendChild(el('pre', null, D.html));
+      dc.appendChild(el('div', 'meta', 'Live preview'));
+      var pv = el('div', 'preview'); pv.innerHTML = D.html; dc.appendChild(pv);
+      D.warnings.forEach(function (w) { dc.appendChild(el('div', 'notice', w)); });
+      dc.appendChild(el('div', 'disclaimer', 'Preview is approximate. Amazon renders descriptions in its own style. Paste into the Source view in KDP and check.'));
+    }
+    out.appendChild(dc);
+  }
+
+  function read() { return { title: $('title').value, pitch: $('pitch').value, niche: $('niche').value, type: $('type').value, audience: $('aud').value, skipTitleWords: $('skip').checked }; }
+  function go() { render(E.run(read())); $('status').textContent = ''; }
+  $('go').onclick = go;
+  ['title', 'niche'].forEach(function (id) { $(id).addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); }); });
+  ['type', 'aud', 'skip'].forEach(function (id) { $(id).addEventListener('change', function () { if ($('title').value.trim()) go(); }); });
+  function fillExample() {
+    $('title').value = 'Sea Animals Coloring Book for Adults: Stress Relief Ocean Designs';
+    $('type').value = 'coloring'; $('aud').value = 'adults';
+    $('niche').value = 'ocean life, mermaids, sea turtles, coral reef';
+    $('pitch').value = 'Dive into **50 hand-drawn** ocean scenes made for quiet evenings.\n\nInside you will find:\n- Whales and dolphins\n- Sea turtles and coral reefs\n- Mermaids and shells\n\nEvery design is printed on its own page so you can color without bleed-through.';
+    go();
+  }
+  $('example').onclick = fillExample;
+  if (location.hash === '#example') { fillExample(); window.scrollTo(0,0); }
+  if (location.hash === '#thin') { $('title').value = 'Notes'; go(); }
+  $('clear').onclick = function () { ['title', 'pitch', 'niche'].forEach(function (i) { $(i).value = ''; }); $('skip').checked = false; $('results').innerHTML = ''; };
+})();
+</script>
+</body>
+</html>
