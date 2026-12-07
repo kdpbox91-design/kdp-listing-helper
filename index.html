@@ -17,6 +17,7 @@
   .inputs { display:grid; grid-template-columns: 1.3fr 1.7fr 1fr; gap:18px; align-items:start; }
   label { display:block; font-weight:600; font-size:13px; margin:0 0 4px; }
   .hint { font-weight:400; color:var(--mute); }
+  .fieldhint { font-weight:400; font-size:13px; color:var(--mute); margin-top:5px; }
   input[type=text], textarea, select { width:100%; font:inherit; padding:8px 10px; border:1px solid #c7cdd8; border-radius:6px; background:#fff; color:var(--ink); }
   textarea { resize:vertical; min-height:96px; }
   input:focus, textarea:focus, select:focus { outline:2px solid var(--acc); outline-offset:1px; }
@@ -50,6 +51,30 @@
   .over { color:#b00020; font-weight:600; }
   footer { max-width:1360px; margin:0 auto; padding:0 32px 30px; color:var(--mute); font-size:12.5px; }
   @media (max-width: 980px) { .inputs, .results { grid-template-columns:1fr; } header, main, footer { padding-left:16px; padding-right:16px; } }
+  @media (max-width: 600px) {
+    body { font-size:16px; }
+    header { padding:18px 16px 4px; }
+    main { padding:10px 16px 28px; }
+    h1 { font-size:21px; }
+    .card { padding:14px; }
+    .row2 { grid-template-columns:1fr; }
+    input[type=text], textarea, select { font-size:16px; padding:10px 12px; }
+    textarea { min-height:150px; }
+    .actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:16px; }
+    .actions .primary { grid-column:1 / -1; min-height:50px; font-size:16px; }
+    .actions button { min-height:44px; }
+    .actions .hint { grid-column:1 / -1; }
+    .chk { align-items:flex-start; }
+    .chk input { margin:3px 0 0; }
+    .cat .path, .slot .box { overflow-wrap:anywhere; }
+    .slot { gap:6px; }
+    .slot .n { width:14px; }
+    .slot .cnt { width:52px; font-size:12px; }
+    .meta { flex-wrap:wrap; gap:8px; }
+    .results { gap:14px; }
+    pre { max-height:260px; }
+    footer { padding:0 16px 26px; }
+  }
 </style>
 </head>
 <body>
@@ -70,7 +95,8 @@
       </div>
       <div class="col">
         <div><label for="pitch">Short description or pitch <span class="hint">(your own words; blank line = new paragraph, lines starting with "-" = bullets, **bold**)</span></label>
-          <textarea id="pitch" placeholder="Dive into 50 hand-drawn ocean scenes.&#10;&#10;Inside you will find:&#10;- Whales and dolphins&#10;- Turtles and coral"></textarea></div>
+          <textarea id="pitch" placeholder="Dive into 50 hand-drawn ocean scenes.&#10;&#10;Inside you will find:&#10;- Whales and dolphins&#10;- Turtles and coral"></textarea>
+          <div class="fieldhint">The more you write, the richer the generated description will be.</div></div>
       </div>
       <div class="col">
         <div><label for="niche">Niche phrases <span class="hint">(optional, comma separated)</span></label>
@@ -89,8 +115,54 @@
   <section class="results" id="results" aria-live="polite"></section>
 </main>
 <footer>
-  Everything here is computed in your browser from what you type and fixed rules. Nothing is sent anywhere and no Amazon data is used. Category ideas are suggestions only: KDP changes its category list, so always confirm in the KDP category picker. Check the keyword and description limits in the KDP editor before you publish. Not affiliated with Amazon.
+  <span id="privacy">Everything here is computed in your browser from what you type and fixed rules. Nothing is sent anywhere and no Amazon data is used.</span> Category ideas are suggestions only: KDP changes its category list, so always confirm in the KDP category picker. Check the keyword and description limits in the KDP editor before you publish. Not affiliated with Amazon.
 </footer>
+<script>
+/* Usage counting. It is OFF until a counter site code is set below, and when it is off the page
+   sends nothing at all. To turn it on: create a free site at goatcounter.com/signup (email only,
+   cookie-free, keeps daily totals rather than profiles), then put its code here, for example
+   'kdp-listing-helper' if the dashboard is kdp-listing-helper.goatcounter.com. */
+window.KDP_COUNTER_SITE = 'kdpbox';
+(function () {
+  var site = window.KDP_COUNTER_SITE, queue = [];
+  window.kdpCounting = !!site;
+  function flush() {
+    if (!site || !window.goatcounter || !window.goatcounter.count) return;
+    while (queue.length) {
+      try { window.goatcounter.count({ path: queue.shift(), event: true }); } catch (e) { return; }
+    }
+  }
+  // Only fixed labels are ever sent: never the title, the pitch or anything typed.
+  window.kdpCount = function (name) { if (!site) return; queue.push(name); flush(); };
+  if (site) {
+    var s = document.createElement('script');
+    s.async = true;
+    s.src = 'https://gc.zgo.at/count.js';
+    s.setAttribute('data-goatcounter', 'https://' + site + '.goatcounter.com/count');
+    s.onload = flush;
+    document.head.appendChild(s);
+    var pv = document.getElementById('privacy');
+    if (pv) pv.textContent = 'Everything here is computed in your browser from what you type and fixed rules, and none of your text is sent anywhere. For usage counts the page tells a cookie-free counter (GoatCounter) that it was opened, that Generate was pressed, and, once, that you came back within a week. Only those fixed labels are sent: no text, no cookies, no identifiers, and the counter keeps daily totals rather than profiles. No Amazon data is used.';
+  }
+  // Returning within about a week, decided in the browser. The date stays on the device.
+  try {
+    var KEY = 'kdp-helper-first-visit', now = Date.now(), st = null;
+    try { st = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e2) { st = null; }
+    if (!st || !st.first) {
+      localStorage.setItem(KEY, JSON.stringify({ first: now, counted: false }));
+      window.kdpCount('new-visitor');
+    } else {
+      var days = (now - st.first) / 86400000;
+      if (!st.counted && days >= 1 && days <= 8) {
+        st.counted = true;
+        localStorage.setItem(KEY, JSON.stringify(st));
+        window.kdpCount('returned-within-a-week');
+      }
+    }
+  } catch (e3) { /* storage blocked (private mode): nothing is recorded or sent */ }
+  window.addEventListener('load', flush);
+})();
+</script>
 <script src="engine.js"></script>
 <script>
 (function () {
@@ -159,7 +231,12 @@
   }
 
   function read() { return { title: $('title').value, pitch: $('pitch').value, niche: $('niche').value, type: $('type').value, audience: $('aud').value, skipTitleWords: $('skip').checked }; }
-  function go() { render(E.run(read())); $('status').textContent = ''; }
+  function go() {
+    var r = E.run(read());
+    render(r);
+    $('status').textContent = '';
+    if (!r.tooThin) window.kdpCount('generated'); // a result was actually produced
+  }
   $('go').onclick = go;
   ['title', 'niche'].forEach(function (id) { $(id).addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); }); });
   ['type', 'aud', 'skip'].forEach(function (id) { $(id).addEventListener('change', function () { if ($('title').value.trim()) go(); }); });

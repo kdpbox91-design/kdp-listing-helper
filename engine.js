@@ -7,7 +7,7 @@
   var KEYWORD_BYTE_LIMIT = 50; // commonly reported per-slot limit; verify in the KDP editor
   var DESC_CHAR_LIMIT = 4000;  // commonly cited; counts HTML tags too; verify in the KDP editor
 
-  var STOP = new Set('a an and are as at be but by for from has have how i in into is it its of on or our so that the their this to up we with you your your\'s my me his her them than then these those who what when where which will can not no yes do does did if about over under'.split(' '));
+  var STOP = new Set('a an and are as at be but by for from has have how i in into is it its of on or our so that the their this to up we with you your your\'s my me his her them than then these those who what when where which will can not no yes do does did if about over under she he they them him hers us their theirs through without into around before after until because while though still even again always never often sometimes most many much more less least own same other another each every any some all both either neither per via across along behind beyond between among during since upon toward towards within just also very really'.split(' '));
 
   // Terms Amazon says not to use in keywords (sales rank, promos, other authors/books, HTML).
   var BANNED = ['bestseller', 'bestselling', 'best seller', 'best-selling', 'best selling', 'free', 'new release', 'new', 'sale', 'discount', 'cheap', 'on sale', 'amazon', 'kindle unlimited', 'ku', 'number one', 'top rated', 'award winning', 'award-winning', 'limited time', 'html'];
@@ -91,7 +91,7 @@
   // Seed phrases per type for keyword filling. Each is generic vocabulary, not "what sells" data.
   var POOL = {
     coloring: ['coloring book {n}', '{n} coloring pages', 'stress relief coloring', 'relaxing coloring gift', 'single sided pages', 'large print coloring', 'creative hobby activity', 'quiet time gift idea'],
-    activity: ['{n} puzzle book', 'brain games', 'large print puzzles', 'relaxing hobby gift', 'travel activity book', 'solutions included', 'screen free fun'],
+    activity: ['{n} puzzle book', 'brain games', 'large print puzzles', 'relaxing hobby gift', 'travel activity book', 'solutions included', 'rainy day activity'],
     journal: ['{n} journal', 'guided prompts notebook', 'lined pages', 'daily reflection', 'self care gift', 'writing diary', 'prompt journal'],
     planner: ['{n} planner', 'undated organizer', 'goal tracker', 'weekly schedule', 'log book tracker', 'productivity gift', 'habit tracker'],
     kids: ['{n} picture book', 'bedtime story', 'read aloud', 'early reader', 'gift for children', 'illustrated story', 'learning fun'],
@@ -101,11 +101,47 @@
   };
 
   var AUD_TERMS = {
-    adults: ['for adults', 'gift for women', 'gift for men'],
-    teens: ['for teens', 'gift for teenagers'],
-    kids: ['for kids', 'ages 4-8', 'gift for children'],
-    seniors: ['for seniors', 'large print for seniors', 'gift for grandparents']
+    adults: ['for adults'],
+    teens: ['for teens', 'for teenagers'],
+    kids: ['for kids', 'for children'],
+    seniors: ['for seniors']
   };
+
+  // Format wording per book type. Combined with a theme and an audience below.
+  var FORMATS = {
+    coloring: ['coloring book', 'coloring pages', 'art book', 'drawing designs'],
+    activity: ['puzzle book', 'activity book', 'brain games book', 'puzzle collection'],
+    journal: ['journal', 'guided journal', 'notebook', 'diary'],
+    planner: ['planner', 'organizer', 'log book', 'tracker'],
+    kids: ['picture book', 'story book', 'read aloud book', 'kids book'],
+    fiction: ['novel', 'fiction book', 'story collection', 'series'],
+    nonfiction: ['guide', 'handbook', 'how to book', 'workbook'],
+    cookbook: ['cookbook', 'recipe book', 'recipe collection', 'cooking guide']
+  };
+
+  // Audience wording used in those completions. Gender words are never added here: they are
+  // only allowed in if the user's own title, pitch or niche already contains them.
+  var AUD_FORMS = {
+    adults: ['adults', 'grown ups'],
+    teens: ['teens', 'teenagers'],
+    kids: ['kids', 'children'],
+    seniors: ['seniors']
+  };
+
+  function audienceForms(input) {
+    var forms = (AUD_FORMS[input.audience] || []).slice();
+    var own = ' ' + [input.title, input.pitch, input.niche].join(' ').toLowerCase() + ' ';
+    if (/\b(women|woman|girls?|ladies|moms?|mothers?)\b/.test(own) && forms.indexOf('women') === -1) forms.push('women');
+    if (/\b(men|man|boys?|guys|dads?|fathers?)\b/.test(own) && forms.indexOf('men') === -1) forms.push('men');
+    return forms;
+  }
+
+  // Joining words that are fine inside a phrase, and number words that are not.
+  var CONNECT = new Set(['and', 'of', 'for', 'with', 'in', 'to', 'at', 'on']);
+  var NUMWORD = new Set('one two three four five six seven eight nine ten eleven twelve twenty thirty forty fifty hundred thousand'.split(' '));
+
+  // Words that make a run of text read like a sentence instead of a keyword phrase.
+  var NONKEY = new Set('made make makes making find finds found will would can could should dive into inside printed print prints every each your you so without own get gets got look looks feel feels include includes included help helps use uses using contain contains perfect ideal great amazing prove proves learn learns discover discovers want wants need needs know knows think thinks keep keeps give gives take takes bring brings become becomes turn turns start starts begin begins live lives enjoy enjoys explore explores practice practices improve improves build builds create creates master masters unlock unlocks boost boosts grow grows add adds shows show tells tell says say reads read writes write draws draw plays play works work holds hold comes come goes go put puts seems seem covers cover features feature offers offer provides provide delivers deliver full whole entire good few driven'.split(' '));
 
   function bytes(s) {
     if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(s).length;
@@ -174,37 +210,121 @@
     return out;
   }
 
+  /* Word runs taken from what the user actually wrote. A run is kept only when it
+     reads like a keyword phrase: stopwords trimmed off the ends, no verbs, pronouns
+     or numbers inside, and never joined across a line or sentence break. */
+  function phraseRuns(text, sizes, proseSizes) {
+    var out = [], seen = {};
+    String(text || '').split(/[\n.;:!?•,]+/).forEach(function (line) {
+      var toks = (line.toLowerCase().match(/[a-z0-9][a-z0-9'’-]*/g) || []);
+      var bullet = /^\s*[-*•]\s/.test(line);
+      (bullet || !proseSizes ? sizes : proseSizes).forEach(function (n) {
+        for (var i = 0; i + n <= toks.length; i++) {
+          var arr = toks.slice(i, i + n), hits = 0, good = true;
+          while (arr.length && STOP.has(arr[0])) arr.shift();
+          while (arr.length && STOP.has(arr[arr.length - 1])) arr.pop();
+          if (arr.length !== n) continue;
+          for (var j = 0; j < arr.length; j++) {
+            var w = arr[j];
+            if (CONNECT.has(w)) continue;
+            if (STOP.has(w) || NONKEY.has(w) || NUMWORD.has(w) || /^[0-9]/.test(w)) { good = false; break; }
+            hits++;
+          }
+          if (!good || hits < 2) continue;
+          var p = arr.join(' ');
+          if (seen[p]) continue;
+          seen[p] = 1; out.push(p);
+        }
+      });
+    });
+    return out;
+  }
+
+  // Subject phrases from the user's own title and niche, used to build completions.
+  function themeSeeds(input) {
+    var out = [], seen = {};
+    function push(p) {
+      p = clean(p).toLowerCase().replace(/[^a-z0-9' -]/g, ' ').replace(/\s+/g, ' ').trim();
+      var cw = content(p);
+      if (!cw.length || cw.length > 4 || seen[p]) return;
+      seen[p] = 1; out.push(p);
+    }
+    String(input.niche || '').split(/[,;\n|]+/).map(clean).filter(Boolean).forEach(push);
+    String(input.title || '').split(/[:\-–—|,]+/).map(clean).filter(Boolean).forEach(function (seg) {
+      if (content(seg).length <= 4) push(seg);
+      phraseRuns(seg, [2]).forEach(push);
+    });
+    return out;
+  }
+
+  // Audience + format + theme wording for the chosen book type.
+  function completions(type, themes, aud) {
+    var fs = FORMATS[type] || [], as = aud || [], out = [];
+    var th = themes.slice(0, 5);
+    th.forEach(function (t) { fs.forEach(function (f) { out.push(t + ' ' + f); }); });
+    fs.forEach(function (f) { as.forEach(function (a) { out.push(f + ' for ' + a); }); });
+    th.slice(0, 3).forEach(function (t) {
+      fs.slice(0, 2).forEach(function (f) {
+        as.slice(0, 2).forEach(function (a) { out.push(t + ' ' + f + ' for ' + a); });
+      });
+    });
+    return out;
+  }
+
+  // How much a phrase is trusted, by where it came from. Weak fragments fill last.
+  var SRC_SCORE = { title: 10, niche: 9, bullet: 8, pitch: 7, type: 6, audience: 5, word: 2 };
+
   function candidatePhrases(input) {
-    var cands = [];
+    var cands = [], seen = {};
     function add(p, src) {
-      p = stripBanned(clean(p).toLowerCase().replace(/[^a-z0-9' -]/g, ' ')).replace(/\s+/g, ' ').trim();
+      var raw = clean(p).toLowerCase().replace(/[^a-z0-9' -]/g, ' ').replace(/\s+/g, ' ').trim();
+      p = stripBanned(raw);
+      if (p !== raw) { // a banned word was cut out: drop any stopword left dangling
+        var toks = p.split(' ');
+        while (toks.length && STOP.has(toks[0])) toks.shift();
+        while (toks.length && STOP.has(toks[toks.length - 1])) toks.pop();
+        p = toks.join(' ');
+      }
       if (!p || content(p).length === 0) return;
       if (bytes(p) > KEYWORD_BYTE_LIMIT) return;
-      cands.push({ p: p, src: src });
+      var score = SRC_SCORE[src] || 3;
+      if (seen[p] != null) { if (score > cands[seen[p]].score) cands[seen[p]].score = score; return; }
+      seen[p] = cands.length;
+      cands.push({ p: p, src: src, score: score });
     }
     var nicheParts = String(input.niche || '').split(/[,;\n|]+/).map(clean).filter(Boolean);
-    nicheParts.forEach(function (p) { add(p, 'niche'); });
+    var themes = themeSeeds(input);
+    // title: whole segments, then the shorter runs inside them
     String(input.title || '').split(/[:\-–—|,]+/).map(clean).filter(Boolean).forEach(function (seg) {
-      var cw = words(seg);
-      if (cw.length <= 6) add(seg, 'title');
-      if (cw.length > 6) {
-        var c = content(seg);
-        ngrams(c, 3).forEach(function (g) { add(g, 'title'); });
-        ngrams(c, 2).forEach(function (g) { add(g, 'title'); });
-      }
+      if (words(seg).length <= 6) add(seg, 'title');
+      phraseRuns(seg, [3, 2]).forEach(function (g) { add(g, 'title'); });
     });
-    // pitch: frequent content bigrams
-    var pc = content(input.pitch || ''), freq = {};
-    ngrams(pc, 2).forEach(function (g) { freq[g] = (freq[g] || 0) + 1; });
-    Object.keys(freq).filter(function (g) { return freq[g] >= 2; }).sort(function (a, b) { return freq[b] - freq[a]; }).slice(0, 10).forEach(function (g) { add(g, 'pitch'); });
-    // niche seed for templates
+    // niche phrases
+    nicheParts.forEach(function (p) { add(p, 'niche'); });
+    // the pitch: bullet lines and short runs, in the order they were written
+    var bulletLine = /^\s*[-*•]\s/;
+    String(input.pitch || '').split(/[\n.;:!?•]+/).forEach(function (line) {
+      var bullet = bulletLine.test(line);
+      phraseRuns(line, [3, 2], [2]).forEach(function (p) { add(p, bullet ? 'bullet' : 'pitch'); });
+    });
+    // completions for this book type: theme + format + audience
+    completions(input.type, themes, audienceForms(input)).forEach(function (p) { add(p, 'type'); });
+    // generic wording for the book type
     var n = nicheParts[0] || content(input.title).slice(0, 2).join(' ');
     (POOL[input.type] || []).forEach(function (t) {
       add(t.replace('{n}', n).replace(/\s+/g, ' '), 'type');
     });
     (AUD_TERMS[input.audience] || []).forEach(function (t) { add(t, 'audience'); });
-    // single words from niche/pitch as last resort fillers
-    nicheParts.forEach(function (p) { content(p).forEach(function (w) { add(w, 'niche'); }); });
+    // single words from the user's own text, as a last resort
+    nicheParts.forEach(function (p) { content(p).forEach(function (w) { add(w, 'word'); }); });
+    // a lone word only counts when the title or niche already names it
+    var named = new Set(content([input.title, input.niche].join(' ')).map(stem));
+    content(input.pitch || '').forEach(function (w) {
+      if (NONKEY.has(w) || NUMWORD.has(w) || /^[0-9]/.test(w)) return;
+      if (!named.has(stem(w))) return;
+      add(w, 'word');
+    });
+    cands.sort(function (a, b) { return b.score - a.score; });
     return cands;
   }
 
@@ -231,20 +351,42 @@
       content(c.p).map(stem).forEach(function (w) { used.add(w); });
       usedPhrases.add(c.p);
     }
-    for (var s = 0; s < KEYWORD_SLOTS; s++) {
-      var text = '', found = false;
+    function pick(minWords) {
       for (var i = 0; i < cands.length; i++) {
-        if (ok(cands[i])) { text = cands[i].p; take(cands[i]); found = true; break; }
+        if (content(cands[i].p).length < minWords) continue;
+        if (!ok(cands[i])) continue;
+        return cands[i];
       }
-      if (found) {
-        for (var j = 0; j < cands.length; j++) {
-          if (!ok(cands[j])) continue;
-          var next = text + ' ' + cands[j].p;
-          if (bytes(next) <= KEYWORD_BYTE_LIMIT) { text = next; take(cands[j]); } else break;
-        }
-      }
+      return null;
+    }
+    // first pass: one real phrase per slot, so the vocabulary spreads over all seven
+    for (var s = 0; s < KEYWORD_SLOTS; s++) {
+      var c = pick(2), text = '';
+      if (c) { text = c.p; take(c); }
       slots.push({ text: text, bytes: bytes(text) });
     }
+    // second pass: only where a slot is still empty, pack single words the user wrote
+    for (var k = 0; k < slots.length; k++) {
+      if (slots[k].text) continue;
+      for (var m = 0; m < cands.length; m++) {
+        if (content(cands[m].p).length !== 1) continue;
+        if (!ok(cands[m])) continue;
+        var joined = slots[k].text ? slots[k].text + ' ' + cands[m].p : cands[m].p;
+        if (bytes(joined) <= KEYWORD_BYTE_LIMIT) { slots[k].text = joined; take(cands[m]); m = -1; }
+      }
+    }
+    // third pass: use up leftover phrases that still fit, without repeating a word
+    for (var j2 = 0; j2 < slots.length; j2++) {
+      if (!slots[j2].text) continue;
+      for (var n = 0; n < cands.length; n++) {
+        if (content(cands[n].p).length < 2) continue; // never pad a slot with a lone word
+        if (cands[n].score < 7) continue;              // only the user's own words fill extra room
+        if (!ok(cands[n])) continue;
+        var next = slots[j2].text + ' ' + cands[n].p;
+        if (bytes(next) <= KEYWORD_BYTE_LIMIT) { slots[j2].text = next; take(cands[n]); n = -1; }
+      }
+    }
+    for (var q = 0; q < slots.length; q++) slots[q].bytes = bytes(slots[q].text);
     return slots;
   }
 
